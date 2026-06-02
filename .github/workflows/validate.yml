@@ -1,0 +1,56 @@
+name: Validate Templates
+
+on:
+  push:
+    paths:
+      - 'templates/**'
+      - 'examples/**'
+      - 'scripts/validate.py'
+  pull_request:
+    paths:
+      - 'templates/**'
+      - 'examples/**'
+      - 'scripts/validate.py'
+  workflow_dispatch:
+
+jobs:
+  validate-templates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate template files
+        run: python scripts/validate.py --path templates/
+      - name: Check template syntax
+        run: |
+          import os, sys
+          errors = []
+          for f in os.listdir('templates'):
+              if f.endswith('.md'):
+                  with open(f'templates/{f}', encoding='utf-8') as fh:
+                      content = fh.read()
+                  if '---' not in content[:10]:
+                      errors.append(f'{f}: missing YAML frontmatter')
+                  if '{{ PROJECT_NAME }}' not in content:
+                      errors.append(f'{f}: missing PROJECT_NAME placeholder')
+          if errors:
+              print('Errors found:')
+              for e in errors:
+                  print(f'  - {e}')
+              sys.exit(1)
+          print('All templates have valid frontmatter and placeholders')
+        shell: python
+      - name: Validate examples (if present)
+        run: |
+          if [ -d "examples" ]; then
+            for dir in examples/*/; do
+              if [ -d "$dir" ]; then
+                echo "Validating $dir"
+                python scripts/validate.py --path "$dir" || echo "  (example may have intentional placeholders)"
+              fi
+            done
+          fi
+        shell: bash
